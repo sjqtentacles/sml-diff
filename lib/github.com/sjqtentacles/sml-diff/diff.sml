@@ -11,8 +11,10 @@
 structure Diff :> DIFF =
 struct
   datatype 'a edit = Keep of 'a | Insert of 'a | Delete of 'a
+  datatype ('a, 'b) paired = Both of 'a * 'b | Old of 'a | New of 'b
 
-  fun diff (eq : 'a * 'a -> bool) (a : 'a vector) (b : 'a vector) : 'a edit list =
+  fun diffBoth (eq : 'a * 'b -> bool) (a : 'a vector) (b : 'b vector)
+      : ('a, 'b) paired list =
       let
         val n = Vector.length a
         val m = Vector.length b
@@ -99,7 +101,7 @@ struct
                          plus the single non-diagonal move *)
                       fun snake (x, y, acc) =
                           if x > prevX andalso y > prevY
-                          then snake (x - 1, y - 1, Keep (ax (x - 1)) :: acc)
+                          then snake (x - 1, y - 1, Both (ax (x - 1), bx (y - 1)) :: acc)
                           else (x, y, acc)
                       val (x1, y1, acc) = snake (x, y, acc)
                     in
@@ -107,8 +109,8 @@ struct
                       else
                         let
                           val acc =
-                              if isDown then Insert (bx prevY) :: acc
-                              else Delete (ax prevX) :: acc
+                              if isDown then New (bx prevY) :: acc
+                              else Old (ax prevX) :: acc
                         in
                           loop (d - 1, prevX, prevY, acc)
                         end
@@ -120,6 +122,10 @@ struct
           backtrack ()
         end
       end
+
+  fun diff eq a b =
+      List.map (fn Both (x, _) => Keep x | Old x => Delete x | New y => Insert y)
+               (diffBoth eq a b)
 
   fun fromList xs = Vector.fromList xs
 
@@ -176,6 +182,18 @@ struct
 
   fun diffLines a b =
       diff (op =) (fromList (splitLines a)) (fromList (splitLines b))
+
+  fun splitKeepEnds s =
+      let
+        fun go [] = []
+          | go [last] = if last = "" then [] else [last]
+          | go (l :: rest) = (l ^ "\n") :: go rest
+      in
+        go (String.fields (fn c => c = #"\n") s)
+      end
+
+  fun diffLinesExact a b =
+      diff (op =) (fromList (splitKeepEnds a)) (fromList (splitKeepEnds b))
 
   fun formatUnified es =
       let

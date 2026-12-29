@@ -143,6 +143,49 @@ struct
     val () = check "applyEdits underrun -> NONE"
                    (D.applyEditsList (op = : int*int->bool)
                                      [1,2,3] [D.Keep 1] = NONE)
+
+    (* diffBoth: both sides are exact even when eq equates distinct values. *)
+    fun sameFold (x, y) = Char.toLower x = Char.toLower y
+    fun oldSide ps = List.mapPartial (fn D.Both (x, _) => SOME x | D.Old x => SOME x
+                                       | D.New _ => NONE) ps
+    fun newSide ps = List.mapPartial (fn D.Both (_, y) => SOME y | D.New y => SOME y
+                                       | D.Old _ => NONE) ps
+    fun bothRecon (a, b) =
+        let val ps = D.diffBoth sameFold (cv a) (cv b)
+        in implode (oldSide ps) = a andalso implode (newSide ps) = b end
+    val () = check "diffBoth case-insensitive aXb/axcb"
+                   (D.diffBoth sameFold (cv "aXb") (cv "axcb")
+                    = [D.Both (#"a", #"a"), D.Both (#"X", #"x"),
+                       D.New #"c", D.Both (#"b", #"b")])
+    val () = check "diffBoth recovers both sides exactly"
+                   (List.all bothRecon
+                      (pairs @ [("Hello", "hello"), ("ABCabba", "cbABAC"), ("", "")]))
+    val () = check "diff keeps the first sequence's element"
+                   (D.diffList sameFold [#"X"] [#"x"] = [D.Keep #"X"])
+    val () = check "diffBoth over two element types"
+                   (D.diffBoth (fn (i, s) => Int.toString i = s)
+                               (Vector.fromList [1,2,3]) (Vector.fromList ["1","3","4"])
+                    = [D.Both (1, "1"), D.Old 2, D.Both (3, "3"), D.New "4"])
+
+    (* splitKeepEnds / diffLinesExact: the final newline counts. *)
+    val () = check "splitKeepEnds"
+                   (D.splitKeepEnds "a\nb\n" = ["a\n", "b\n"]
+                    andalso D.splitKeepEnds "a\nb" = ["a\n", "b"]
+                    andalso D.splitKeepEnds "\n\na" = ["\n", "\n", "a"]
+                    andalso D.splitKeepEnds "\n" = ["\n"]
+                    andalso D.splitKeepEnds "" = [])
+    val () = check "diffLinesExact sees an added final newline"
+                   (D.diffLinesExact "a" "a\n" = [D.Delete "a", D.Insert "a\n"])
+    val () = check "diffLinesExact rebuilds both texts"
+                   (List.all
+                      (fn (a, b) =>
+                         let val es = D.diffLinesExact a b
+                         in String.concat (D.applyOld es) = a
+                            andalso String.concat (D.applyNew es) = b end)
+                      [("a", "a\n"), ("a\n", "a"), ("", "\n"), ("x\ny\n", "x\nz"),
+                       ("a\n\nb", "a\nb\n"), ("same\n", "same\n")])
+    val () = check "diffLines still ignores the final newline"
+                   (D.diffLines "a" "a\n" = [D.Keep "a"])
   in
     Harness.run ()
   end
