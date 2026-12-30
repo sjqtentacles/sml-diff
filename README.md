@@ -28,11 +28,16 @@ datatype 'a edit = Keep of 'a | Insert of 'a | Delete of 'a
 
 Reading the `Keep`s gives the longest common subsequence; the `Keep`/`Delete`
 elements reconstruct the first sequence and `Keep`/`Insert` the second.
+`Keep` carries the first sequence's element, so with an equality that equates
+distinct values (case-insensitive, say) the second sequence comes back only up
+to that equality. `diffBoth` keeps both elements of each match
+(`Both (x, y)` / `Old x` / `New y`) and recovers both sides exactly.
 
 A script can also be applied as a patch: `applyEdits` (and its list wrapper
 `applyEditsList`) take the original sequence and a script and reconstruct the
 target, validating the script against the original as they go. This makes the
-diff/apply round-trip explicit: `applyEdits eq a (diff eq a b) = SOME b`. An
+diff/apply round-trip explicit: `applyEdits eq a (diff eq a b) = SOME b`
+(up to `eq`, as above). An
 inconsistent script (a `Keep`/`Delete` that does not match the original, or one
 that runs past or short of its end) yields `NONE` rather than raising.
 
@@ -96,6 +101,13 @@ val () = print (Diff.formatUnified script ^ "\n")
     line3        *)
 ```
 
+`diffLines` ignores a final newline. `diffLinesExact` does not: its lines keep
+their `"\n"`, so concatenating them gives back the exact text.
+
+```sml
+val exact = Diff.diffLinesExact "a" "a\n"   (* [Delete "a", Insert "a\n"] *)
+```
+
 Diff arbitrary sequences with your own equality:
 
 ```sml
@@ -110,6 +122,11 @@ val common = Diff.lcs (op =) a b          (* longest common subsequence  *)
 (* lists, case-insensitive, etc. *)
 val es2 = Diff.diffList (fn (x, y) => Char.toLower x = Char.toLower y)
                         (explode "Hello") (explode "hello")
+
+(* the same, keeping both sides of each match: Both (#"H", #"h"), ... *)
+val both = Diff.diffBoth (fn (x, y) => Char.toLower x = Char.toLower y)
+                         (Vector.fromList (explode "Hello"))
+                         (Vector.fromList (explode "hello"))
 ```
 
 Apply a computed patch to recover the target (round-trip):

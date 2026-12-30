@@ -14,6 +14,11 @@
    `Keep`/`Delete` reconstructs the first sequence and `Keep`/`Insert` the
    second.
 
+   `Keep` carries the first sequence's element. When the equality predicate
+   equates distinct values (say, ignoring case), the second sequence is
+   therefore reconstructed only up to that predicate; use `diffBoth`, which
+   keeps both elements of each match, to recover it exactly.
+
    Line-oriented helpers (`diffLines`, `formatUnified`) build on the core to
    diff and render text. *)
 
@@ -25,6 +30,15 @@ sig
      using `eq` to compare elements. Runs in O(ND) time where N = |a|+|b| and
      D is the size of the edit script. *)
   val diff : ('a * 'a -> bool) -> 'a vector -> 'a vector -> 'a edit list
+
+  (* Like `diff`, but each match carries the element from both sequences:
+     `Both (x, y)` for a match, `Old x` for an element of the first sequence
+     only and `New y` for one of the second only. The `Both`/`Old` elements are
+     exactly the first sequence and the `Both`/`New` elements the second,
+     whatever `eq` is; the two element types may differ. *)
+  datatype ('a, 'b) paired = Both of 'a * 'b | Old of 'a | New of 'b
+  val diffBoth : ('a * 'b -> bool) -> 'a vector -> 'b vector
+                 -> ('a, 'b) paired list
 
   (* Convenience wrappers over lists. *)
   val diffList : ('a * 'a -> bool) -> 'a list -> 'a list -> 'a edit list
@@ -63,8 +77,17 @@ sig
      empty line, so "a\nb\n" and "a\nb" both split to ["a","b"]. *)
   val splitLines : string -> string list
 
-  (* Diff two texts line by line. *)
+  (* Diff two texts line by line. Because of `splitLines`, texts that differ
+     only in a final newline compare equal; see `diffLinesExact`. *)
   val diffLines : string -> string -> string edit list
+
+  (* Split into lines that keep their "\n"; only the last line can lack one.
+     `String.concat (splitKeepEnds s) = s`, and "" splits to []. *)
+  val splitKeepEnds : string -> string list
+
+  (* Diff two texts line by line, final newline included. The elements keep
+     their "\n", so `String.concat (applyNew (diffLinesExact a b)) = b`. *)
+  val diffLinesExact : string -> string -> string edit list
 
   (* Render a line-edit script in a simple unified style: each line prefixed
      with " " (keep), "-" (delete), or "+" (insert), joined by newlines. *)
